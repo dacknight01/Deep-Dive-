@@ -1,4 +1,4 @@
-# Personal AI Agent
+# Deep Dive — Personal AI Agent
 
 A Linux-first, fully local personal AI agent with a browser-based web app.
 
@@ -8,6 +8,24 @@ A Linux-first, fully local personal AI agent with a browser-based web app.
 - **Tool use:** workspace-scoped file read/write and a deliberately restricted command tool.
 - **Approval gate:** every proposed tool action remains pending until you click **Approve & run** in the web UI. Rejected actions are not executed.
 - **Web app:** responsive browser UI served by FastAPI at the root URL.
+
+## Use it from your phone (same Wi-Fi)
+
+Deep Dive is a Progressive Web App (PWA). It can be installed on Android and iPhone and opens in an app-like, full-screen window. The AI model and data still run on your Linux computer; your phone is a remote control/interface.
+
+1. On the Linux host, set a long random access token and start the server on your local network:
+   ```bash
+   export AGENT_ACCESS_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+   uvicorn app.main:app --host 0.0.0.0 --port 8765
+   ```
+   Keep the token somewhere safe; it is held in the browser session on your phone.
+2. Find the Linux computer's LAN IP address with `hostname -I`.
+3. On your phone, connected to the same trusted Wi-Fi, open `http://YOUR-LINUX-IP:8765` and enter the token.
+4. Install it:
+   - **Android / Chrome:** browser menu → **Install app** or **Add to Home screen**.
+   - **iPhone / Safari:** Share → **Add to Home Screen**.
+
+If your Linux firewall is enabled, allow TCP port 8765 only on your trusted private network. Do not port-forward this port to the internet. The app uses an access token for API requests, but the connection is plain HTTP on a local network; use a trusted Wi-Fi network or a private VPN such as Tailscale for remote use. HTTPS is required for full PWA service-worker support on non-localhost origins; if the browser does not offer installation over your LAN HTTP address, use a local HTTPS reverse proxy.
 
 ## Install on Linux
 Install Python 3.10+ and Ollama using their official installation instructions. Then:
