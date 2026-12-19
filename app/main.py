@@ -9,21 +9,20 @@ from pydantic import BaseModel, Field
 from app.store import (
     initialize_database, create_task, list_tasks, add_memory, get_memories,
     delete_memory, create_plan, list_plans, get_plan, get_action,
-    set_action_status, refresh_plan_status,
+    set_action_status, refresh_plan_status, cache_stats,
 )
 from app.ollama_client import chat, OllamaError
 from app.workspace import read_workspace_file, WorkspaceError
 from app.planner import make_plan
 from app.tools import execute_tool, ToolError
-from app.config import OLLAMA_MODEL, WORKSPACE, AGENT_ACCESS_TOKEN
+from app.config import LLM_MODEL, LLM_PROVIDER, WORKSPACE, AGENT_ACCESS_TOKEN
 
 WEB_INDEX = Path(__file__).resolve().parent.parent / "web" / "index.html"
-app = FastAPI(title="Personal AI Agent", version="0.4.0",
-              description="Local-first web agent with persistent memory and approval-gated tools.")
+app = FastAPI(title="Deep Dive", version="0.5.0",
+              description="Cloud-ready personal AI agent with persistent memory, response caching and approval-gated tools.")
 
 @app.middleware("http")
 async def protect_network_access(request: Request, call_next):
-    # Static PWA shell is public; every API route is protected for LAN access.
     if request.url.path in {"/", "/manifest.webmanifest", "/sw.js", "/icon.svg"}:
         return await call_next(request)
     host = request.client.host if request.client else ""
@@ -32,16 +31,11 @@ async def protect_network_access(request: Request, call_next):
     except ValueError:
         is_loopback = False
     supplied = request.headers.get("authorization", "")
-    valid_token = bool(AGENT_ACCESS_TOKEN) and hmac.compare_digest(
-        supplied, "Bearer " + AGENT_ACCESS_TOKEN
-    )
+    valid_token = bool(AGENT_ACCESS_TOKEN) and hmac.compare_digest(supplied, "Bearer " + AGENT_ACCESS_TOKEN)
     if AGENT_ACCESS_TOKEN and not valid_token:
         return JSONResponse({"detail": "Enter the agent access token to continue."}, status_code=401)
     if not AGENT_ACCESS_TOKEN and not is_loopback:
-        return JSONResponse(
-            {"detail": "Remote access is disabled. Set AGENT_ACCESS_TOKEN before connecting from a phone."},
-            status_code=403,
-        )
+        return JSONResponse({"detail": "Remote access is disabled. Set AGENT_ACCESS_TOKEN in the hosting environment."}, status_code=403)
     return await call_next(request)
 
 class TaskInput(BaseModel):
@@ -79,8 +73,9 @@ def app_icon():
 
 @app.get("/health")
 def health():
-    return {"status":"ok","mode":"local-only","model":OLLAMA_MODEL,
-            "workspace":str(WORKSPACE),"approval_required":True}
+    return {"status":"ok","mode":"cloud-ready" if LLM_PROVIDER != "ollama" else "local-development",
+            "provider":LLM_PROVIDER,"model":LLM_MODEL if LLM_PROVIDER != "ollama" else "ollama",
+            "workspace":str(WORKSPACE),"approval_required":True,"cache":cache_stats()}
 
 @app.post("/tasks")
 def add_task(payload: TaskInput):
@@ -97,7 +92,7 @@ def agent_chat(payload: ChatInput):
     try:
         answer = chat([
             {"role":"system","content":(
-                "You are a private, local-first personal assistant. Use the supplied saved memories when relevant. "
+                "You are Deep Dive, a private personal assistant. Use the supplied saved memories when relevant. "
                 "Never claim to have run tools or changed files. Tool actions must be proposed as plans and approved by the user."
                 + ("\nSaved memories:\n" + memory_context if memory_context else "")
             )},
@@ -105,7 +100,7 @@ def agent_chat(payload: ChatInput):
         ])
     except OllamaError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    return {"model":OLLAMA_MODEL,"response":answer}
+    return {"model":LLM_MODEL if LLM_PROVIDER != "ollama" else "ollama","response":answer}
 
 @app.post("/workspace/read")
 def workspace_read(payload: ReadFileInput):
@@ -161,7 +156,7 @@ def action_approve(action_id: int):
     try:
         result = execute_tool(action["tool"], action["arguments"])
         set_action_status(action_id, "completed", result)
-    except (ToolError, WorkspaceError, OSError, ValueError, Exception) as exc:
+    except Exception as exc:
         set_action_status(action_id, "failed", str(exc))
         refresh_plan_status(action["plan_id"])
         raise HTTPException(status_code=400, detail=f"Approved action failed: {exc}") from exc
