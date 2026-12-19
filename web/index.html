@@ -34,17 +34,17 @@ html{height:100%;-webkit-text-size-adjust:100%;}body{min-height:100%;}button,inp
 </style>
 </head>
 <body>
-<header><div class="row"><div><h1>Deep Dive</h1><p>Private AI · Memory · Planning · Approval-controlled tools</p></div><button id="installBtn" class="install hidden" onclick="installApp()">Install app</button></div></header>
-<main id="authPanel" class="panel auth hidden"><h2>Connect to your private agent</h2><p class="muted">Enter the access token configured on the computer running Deep Dive.</p><input id="tokenInput" type="password" autocomplete="current-password" placeholder="Agent access token"><button onclick="connect()">Connect</button><div id="authError" class="error"></div></main>
+<header><div class="row"><div><h1>Deep Dive</h1><p>Cloud AI · Persistent memory · Planning · Approval-controlled tools</p></div><button id="installBtn" class="install hidden" onclick="installApp()">Install app</button></div></header>
+<main id="authPanel" class="panel auth hidden"><h2>Connect to your private agent</h2><p class="muted">Enter the access token configured for your hosted Deep Dive server.</p><input id="tokenInput" type="password" autocomplete="current-password" placeholder="Agent access token"><button onclick="connect()">Connect</button><div id="authError" class="error"></div></main>
 <main id="appPanel" class="wrap hidden">
 <section class="panel assistant chat-shell">
-<div class="chat-head"><div><h2 style="margin:0">Deep Dive Chat</h2><div class="agent-state"><span class="agent-dot"></span> Private local assistant</div></div><button class="secondary" style="margin:0" onclick="clearChat()">New chat</button></div>
+<div class="chat-head"><div><h2 style="margin:0">Deep Dive Chat</h2><div class="agent-state"><span class="agent-dot"></span> Cloud-connected assistant</div></div><button class="secondary" style="margin:0" onclick="clearChat()">New chat</button></div>
 <div class="quick-prompts"><button class="secondary" onclick="promptChat('What can you help me do?')">What can you do?</button><button class="secondary" onclick="promptChat('Help me plan my day.')">Plan my day</button><button class="secondary" onclick="promptChat('Explain how your memory works.')">Your memory</button></div>
 <div id="chatlog" class="chat-messages" role="log" aria-live="polite"><div class="msg agent"><div class="msg-meta">DEEP DIVE</div>Hello! I'm Deep Dive. What would you like to work on?</div></div>
 <div class="chat-compose"><textarea id="message" placeholder="Message Deep Dive..." aria-label="Message to assistant" rows="2" onkeydown="handleChatKey(event)"></textarea><div class="row"><button id="sendBtn" onclick="sendChat()">Send message ➤</button><button class="secondary" onclick="createPlan()">Plan task</button></div><p class="hint">Enter to send · Shift + Enter for a new line</p></div></section>
 <div class="grid"><section class="panel"><h2>Memory</h2><input id="category" placeholder="Category (e.g. preference)" aria-label="Memory category"><textarea id="memory" placeholder="A fact or preference to remember" aria-label="Memory content"></textarea><button onclick="saveMemory()">Save memory</button><div id="memories"></div></section>
-<section class="panel"><h2>Plans and approvals</h2><p class="muted">Every tool action waits for your approval. Review each action before running it on your computer.</p><div id="plans"></div></section></div>
-<p class="hint">Your data and AI model stay on the host computer. Keep access limited to devices and people you trust.</p>
+<section class="panel"><h2>Plans and approvals</h2><p class="muted">Every tool action waits for your approval. Review each action before running it in Deep Dive’s cloud workspace.</p><div id="plans"></div></section></div>
+<p class="hint">Your memories and cache are stored on the hosted server. Approved tools run in its cloud workspace, not on your phone or personal computer.</p>
 </main>
 <script>
 let accessToken=sessionStorage.getItem("deepdive_token")||"";let installPrompt=null;
