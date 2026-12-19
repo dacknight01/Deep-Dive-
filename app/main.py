@@ -1,4 +1,8 @@
 from pathlib import Path
+import hmac
+import ipaddress
+from fastapi import Request
+from fastapi.responses import JSONResponse
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -11,11 +15,34 @@ from app.ollama_client import chat, OllamaError
 from app.workspace import read_workspace_file, WorkspaceError
 from app.planner import make_plan
 from app.tools import execute_tool, ToolError
-from app.config import OLLAMA_MODEL, WORKSPACE
+from app.config import OLLAMA_MODEL, WORKSPACE, AGENT_ACCESS_TOKEN
 
 WEB_INDEX = Path(__file__).resolve().parent.parent / "web" / "index.html"
-app = FastAPI(title="Personal AI Agent", version="0.3.0",
+app = FastAPI(title="Personal AI Agent", version="0.4.0",
               description="Local-first web agent with persistent memory and approval-gated tools.")
+
+@app.middleware("http")
+async def protect_network_access(request: Request, call_next):
+    # Static PWA shell is public; every API route is protected for LAN access.
+    if request.url.path in {"/", "/manifest.webmanifest", "/sw.js", "/icon.svg"}:
+        return await call_next(request)
+    host = request.client.host if request.client else ""
+    try:
+        is_loopback = ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        is_loopback = False
+    supplied = request.headers.get("authorization", "")
+    valid_token = bool(AGENT_ACCESS_TOKEN) and hmac.compare_digest(
+        supplied, "Bearer " + AGENT_ACCESS_TOKEN
+    )
+    if AGENT_ACCESS_TOKEN and not valid_token:
+        return JSONResponse({"detail": "Enter the agent access token to continue."}, status_code=401)
+    if not AGENT_ACCESS_TOKEN and not is_loopback:
+        return JSONResponse(
+            {"detail": "Remote access is disabled. Set AGENT_ACCESS_TOKEN before connecting from a phone."},
+            status_code=403,
+        )
+    return await call_next(request)
 
 class TaskInput(BaseModel):
     description: str = Field(min_length=1, max_length=4000)
@@ -37,6 +64,18 @@ def startup():
 @app.get("/", include_in_schema=False)
 def web_app():
     return FileResponse(WEB_INDEX)
+
+@app.get("/manifest.webmanifest", include_in_schema=False)
+def pwa_manifest():
+    return FileResponse(WEB_INDEX.parent / "manifest.webmanifest", media_type="application/manifest+json")
+
+@app.get("/sw.js", include_in_schema=False)
+def service_worker():
+    return FileResponse(WEB_INDEX.parent / "sw.js", media_type="application/javascript")
+
+@app.get("/icon.svg", include_in_schema=False)
+def app_icon():
+    return FileResponse(WEB_INDEX.parent / "icon.svg", media_type="image/svg+xml")
 
 @app.get("/health")
 def health():
