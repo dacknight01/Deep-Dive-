@@ -1,17 +1,18 @@
 import json
 import sqlite3
 from pathlib import Path
-from datetime import datetime, timezone
-
-DB_PATH = Path.home() / ".local" / "share" / "personal-ai-agent" / "agent.sqlite3"
+from datetime import datetime, timezone, timedelta
+from app.config import DB_PATH
 
 def now():
     return datetime.now(timezone.utc).isoformat()
 
 def connect():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(DB_PATH)
+    db = sqlite3.connect(DB_PATH, timeout=30)
     db.row_factory = sqlite3.Row
+    db.execute("PRAGMA journal_mode=WAL")
+    db.execute("PRAGMA busy_timeout=30000")
     return db
 
 def initialize_database():
@@ -20,6 +21,31 @@ def initialize_database():
         db.execute("""CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY AUTOINCREMENT, content TEXT NOT NULL, category TEXT NOT NULL DEFAULT 'general', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)""")
         db.execute("""CREATE TABLE IF NOT EXISTS plans (id INTEGER PRIMARY KEY AUTOINCREMENT, goal TEXT NOT NULL, summary TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL)""")
         db.execute("""CREATE TABLE IF NOT EXISTS actions (id INTEGER PRIMARY KEY AUTOINCREMENT, plan_id INTEGER NOT NULL, tool TEXT NOT NULL, arguments TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', approved_at TEXT, result TEXT, created_at TEXT NOT NULL, FOREIGN KEY(plan_id) REFERENCES plans(id))""")
+        db.execute("""CREATE TABLE IF NOT EXISTS response_cache (cache_key TEXT PRIMARY KEY, response TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, hits INTEGER NOT NULL DEFAULT 0)""")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_response_cache_expiry ON response_cache(expires_at)")
+
+def get_cached_response(cache_key):
+    with connect() as db:
+        row = db.execute("SELECT response FROM response_cache WHERE cache_key=? AND expires_at>?", (cache_key, now())).fetchone()
+        if row:
+            db.execute("UPDATE response_cache SET hits=hits+1 WHERE cache_key=?", (cache_key,))
+            return row["response"]
+        db.execute("DELETE FROM response_cache WHERE cache_key=? AND expires_at<=?", (cache_key, now()))
+        return None
+
+def save_cached_response(cache_key, response, ttl_seconds):
+    if ttl_seconds <= 0:
+        return
+    stamp = datetime.now(timezone.utc)
+    with connect() as db:
+        db.execute("INSERT OR REPLACE INTO response_cache(cache_key,response,created_at,expires_at,hits) VALUES (?,?,?,?,0)",
+                   (cache_key, response, stamp.isoformat(), (stamp + timedelta(seconds=ttl_seconds)).isoformat()))
+        db.execute("DELETE FROM response_cache WHERE expires_at<=?", (stamp.isoformat(),))
+
+def cache_stats():
+    with connect() as db:
+        row = db.execute("SELECT COUNT(*) AS entries, COALESCE(SUM(hits),0) AS hits FROM response_cache WHERE expires_at>?", (now(),)).fetchone()
+        return {"entries": row["entries"], "hits": row["hits"]}
 
 def create_task(description):
     stamp = now()
