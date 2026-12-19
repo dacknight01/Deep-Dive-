@@ -49,7 +49,7 @@ def delete_memory(memory_id):
 def create_plan(goal, summary, actions):
     stamp = now()
     with connect() as db:
-        cur = db.execute("INSERT INTO plans(goal,summary,created_at) VALUES (?,?,?)", (goal,summary,stamp))
+        cur = db.execute("INSERT INTO plans(goal,summary,status,created_at) VALUES (?,?,?,?)", (goal,summary,"pending" if actions else "no_actions",stamp))
         plan_id = cur.lastrowid
         for action in actions:
             db.execute("INSERT INTO actions(plan_id,tool,arguments,created_at) VALUES (?,?,?,?)", (plan_id,action["tool"],json.dumps(action["arguments"]),stamp))
@@ -81,5 +81,5 @@ def set_action_status(action_id, status, result=None):
 def refresh_plan_status(plan_id):
     with connect() as db:
         statuses = [r["status"] for r in db.execute("SELECT status FROM actions WHERE plan_id=?", (plan_id,))]
-        status = "completed" if statuses and all(x == "completed" for x in statuses) else ("rejected" if statuses and all(x == "rejected" for x in statuses) else "pending")
+        status = ("completed" if all(x == "completed" for x in statuses) else "completed_with_rejections") if statuses and all(x in {"completed","rejected","failed"} for x in statuses) else "pending"
         db.execute("UPDATE plans SET status=? WHERE id=?", (status,plan_id))
