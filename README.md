@@ -16,6 +16,7 @@ Deep Dive is a Progressive Web App (PWA). It can be installed on Android and iPh
 1. On the Linux host, set a long random access token and start the server on your local network:
    ```bash
    export AGENT_ACCESS_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+   echo "Phone login token: $AGENT_ACCESS_TOKEN"
    uvicorn app.main:app --host 0.0.0.0 --port 8765
    ```
    Keep the token somewhere safe; it is held in the browser session on your phone.
