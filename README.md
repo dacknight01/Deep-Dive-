@@ -1,59 +1,43 @@
-# Deep Dive — Personal AI Agent
+# Deep Dive — Cloud-ready Personal AI Agent
 
-A Linux-first, fully local personal AI agent with a browser-based web app.
+Deep Dive is a phone-friendly personal AI web app with long-term memory, planning, response caching and approval-controlled tools. It can run on a cloud server; your phone only needs a browser.
 
-## v0.3 capabilities
-- **Persistent memory:** save, search, and delete memories in SQLite; relevant memories are supplied to chat and planning.
-- **Planning:** ask the local Ollama model to produce a structured plan with up to eight tool actions.
-- **Tool use:** workspace-scoped file read/write and a deliberately restricted command tool.
-- **Approval gate:** every proposed tool action remains pending until you click **Approve & run** in the web UI. Rejected actions are not executed.
-- **Web app:** responsive browser UI served by FastAPI at the root URL.
+## Recommended deployment: Render
 
-## Use it from your phone (same Wi-Fi)
+The FastAPI backend serves the web app and API together. Render is the simplest first deployment because the backend needs a persistent disk for SQLite memory, plans, approvals and cache.
 
-Deep Dive is a Progressive Web App (PWA). It can be installed on Android and iPhone and opens in an app-like, full-screen window. The AI model and data still run on your Linux computer; your phone is a remote control/interface.
+1. Push this repository to GitHub.
+2. In Render, choose **New → Blueprint** and connect this repository. Render reads render.yaml.
+3. In the service environment settings, set LLM_API_KEY to your model-provider API key and set AGENT_ACCESS_TOKEN to a long random secret. Never commit either secret to GitHub.
+4. Set LLM_MODEL to a model supported by your provider if you want to change the default.
+5. Deploy, then open the Render URL on your Android phone and enter your access token.
 
-1. On the Linux host, set a long random access token and start the server on your local network:
-   ```bash
-   export AGENT_ACCESS_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-   echo "Phone login token: $AGENT_ACCESS_TOKEN"
-   uvicorn app.main:app --host 0.0.0.0 --port 8765
-   ```
-   Keep the token somewhere safe; it is held in the browser session on your phone.
-2. Find the Linux computer's LAN IP address with `hostname -I`.
-3. On your phone, connected to the same trusted Wi-Fi, open `http://YOUR-LINUX-IP:8765` and enter the token.
-4. Install it:
-   - **Android / Chrome:** browser menu → **Install app** or **Add to Home screen**.
-   - **iPhone / Safari:** Share → **Add to Home Screen**.
+The included Render configuration requests a small paid web service and a persistent disk. Render's free web services do not provide the persistent disk required for durable SQLite data. Check current Render pricing before deploying.
 
-If your Linux firewall is enabled, allow TCP port 8765 only on your trusted private network. Do not port-forward this port to the internet. The app uses an access token for API requests, but the connection is plain HTTP on a local network; use a trusted Wi-Fi network or a private VPN such as Tailscale for remote use. HTTPS is required for full PWA service-worker support on non-localhost origins; if the browser does not offer installation over your LAN HTTP address, use a local HTTPS reverse proxy.
+## Environment variables
 
-## Install on Linux
-Install Python 3.10+ and Ollama using their official installation instructions. Then:
+- LLM_PROVIDER: openai (default), openai-compatible, or ollama for local development.
+- LLM_API_KEY: secret API key for the hosted model provider; required for cloud model calls.
+- LLM_BASE_URL: OpenAI-compatible API base URL; defaults to https://api.openai.com/v1.
+- LLM_MODEL: model name; defaults to gpt-4o-mini.
+- AGENT_ACCESS_TOKEN: required bearer token for remote API access. Use a long random value.
+- AGENT_DATA_DIR: persistent data directory; Render disk is mounted at /var/data.
+- AGENT_DB_PATH: optional explicit SQLite database path.
+- AGENT_WORKSPACE: server-side workspace for approved file actions.
+- AGENT_CACHE_TTL_SECONDS: response-cache lifetime; defaults to 604800 (7 days). Set to 0 to disable caching.
 
-```bash
-git clone https://github.com/dacknight01/Deep-Dive-.git
-cd Deep-Dive-
-bash scripts/setup.sh
-source .venv/bin/activate
-ollama pull qwen2.5:3b
-uvicorn app.main:app --host 127.0.0.1 --port 8765
-```
+## Persistent memory and cache
 
-Open **http://127.0.0.1:8765** in your browser. API docs are at **http://127.0.0.1:8765/docs**.
+Memories, tasks, plans, approvals and response-cache entries are stored in SQLite. The database is placed under AGENT_DATA_DIR, which must point to persistent storage in production. The cache stores successful model responses keyed by the exact model, provider and message context. Matching requests can be served without another model API call until the cache entry expires. Cache contents are stored on the same persistent disk and are automatically expired when accessed or new responses are saved.
 
-## Configuration
-- `OLLAMA_BASE_URL`: defaults to `http://127.0.0.1:11434`
-- `OLLAMA_MODEL`: defaults to `qwen2.5:3b`
-- `AGENT_WORKSPACE`: defaults to `~/PersonalAgentWorkspace`
+Long-term memories are injected into chat and planning context. Do not save passwords, API keys, financial account credentials or other secrets as memories. Cached responses may contain personal conversation content; protect the service token and disk accordingly.
 
-## Safety model
-- The service binds to localhost in the documented command; do not expose it publicly without adding authentication and TLS.
-- File tools are confined to `AGENT_WORKSPACE`, including symlink resolution checks.
-- All tool calls require explicit per-action approval.
-- Commands are not arbitrary shell: the current allowlist only permits `python --version`, `pytest --version`, and `git status`, `git diff`, or `git log`, invoked without a shell.
-- The model cannot directly execute tools. It can only propose structured actions, which are validated and stored pending approval.
-- File writes overwrite a file at the approved workspace-relative path. Review the proposed path and content carefully before approving.
+## Vercel
 
-## Current limitations
-This is an early local-agent build, not a hardened multi-user deployment. It has no login system, remote access should remain disabled, and the command allowlist is intentionally narrow. Memory is user-managed through the web UI; do not store secrets or credentials in it.
+Vercel can host a static frontend, but this repository's FastAPI backend, SQLite database and approval-controlled tools need a persistent backend service. For the first deployment, host the whole app on Render. A separate Vercel frontend can be added later with an explicit API base URL and cross-origin configuration.
+
+## Security and tool execution
+
+All API routes require AGENT_ACCESS_TOKEN for remote use. The static app shell is public, but data and actions are protected. Tool actions remain pending until explicitly approved. Approved file operations run only inside the server-side AGENT_WORKSPACE, not on your phone or personal computer. The command tool is deliberately allowlisted. Use a unique strong token and keep the model API key only in the hosting provider's secret environment settings.
+
+This is a personal-agent prototype, not a hardened multi-user service. Do not expose it to untrusted users or store sensitive credentials in it.
