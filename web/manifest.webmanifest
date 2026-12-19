@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "Deep Dive Personal AI Agent",
+  "short_name": "Deep Dive",
+  "description": "Private local AI assistant with memory, planning and approval-controlled tools.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d131d",
+  "theme_color": "#101722",
+  "icons": [
+    {"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+  ]
+}
