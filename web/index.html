@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#101722"><meta name="description" content="Private local AI assistant with memory, planning and approval-controlled tools.">
+<meta name="theme-color" content="#101722"><meta name="description" content="Private cloud AI assistant with memory, planning and approval-controlled tools.">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Deep Dive">
 <title>Deep Dive · Personal AI</title>
@@ -51,7 +51,7 @@ let accessToken=sessionStorage.getItem("deepdive_token")||"";let installPrompt=n
 const api=async(path,opts={})=>{const headers={"Content-Type":"application/json",...(opts.headers||{})};if(accessToken)headers.Authorization="Bearer "+accessToken;const r=await fetch(path,{...opts,headers});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.detail||"Request failed");return d};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function showApp(){document.querySelector("#authPanel").classList.add("hidden");document.querySelector("#appPanel").classList.remove("hidden");loadMemories();loadPlans()}
-async function connect(){accessToken=document.querySelector("#tokenInput").value.trim();try{await api("/health");sessionStorage.setItem("deepdive_token",accessToken);showApp()}catch(e){document.querySelector("#authError").textContent=e.message;accessToken=""}}
+async function connect(){accessToken=document.querySelector("#tokenInput").value.trim();try{await api("/auth/check");sessionStorage.setItem("deepdive_token",accessToken);showApp()}catch(e){document.querySelector("#authError").textContent=e.message;accessToken=""}}
 function addBubble(text,who="agent"){const log=document.querySelector("#chatlog");const bubble=document.createElement("div");bubble.className="msg "+who;const meta=document.createElement("div");meta.className="msg-meta";meta.textContent=who==="user"?"YOU":who==="error"?"NOTICE":"DEEP DIVE";bubble.append(meta,document.createTextNode(text));log.appendChild(bubble);log.scrollTop=log.scrollHeight;return bubble}
 function promptChat(text){const box=document.querySelector("#message");box.value=text;box.focus()}
 function clearChat(){document.querySelector("#chatlog").innerHTML='<div class="msg agent"><div class="msg-meta">DEEP DIVE</div>New conversation. What would you like to work on?</div>';document.querySelector("#message").focus()}
@@ -62,13 +62,13 @@ async function loadMemories(){try{let a=await api("/memory");document.querySelec
 async function deleteMemory(id){try{await api("/memory/"+id,{method:"DELETE"});loadMemories()}catch(e){alert(e.message)}}
 async function createPlan(){let goal=document.querySelector("#message").value.trim();if(!goal)return alert("Enter a goal first.");try{await api("/plans",{method:"POST",body:JSON.stringify({goal})});loadPlans()}catch(e){alert(e.message)}}
 async function loadPlans(){try{let a=await api("/plans");document.querySelector("#plans").innerHTML=a.map(p=>'<div class="item"><b>Plan #'+p.id+'</b> <span class="status">'+esc(p.status)+'</span><p>'+esc(p.goal)+'</p><div class="muted">'+esc(p.summary)+'</div>'+p.actions.map(x=>'<div class="actions"><b>'+esc(x.tool)+'</b> · '+esc(x.status)+'\n'+esc(JSON.stringify(x.arguments,null,2))+(x.status==="pending"?'\n<button onclick="approve('+x.id+')">Approve & run</button><button class="danger" onclick="reject('+x.id+')">Reject</button>':x.result?'\n'+esc(x.result):'')+'</div>').join("")+'</div>').join("")}catch(e){if(e.message.includes("token"))showAuth(e.message)}}
-async function approve(id){if(!confirm("Approve and execute this action on your computer?"))return;try{await api("/actions/"+id+"/approve",{method:"POST"});loadPlans()}catch(e){alert(e.message)}}
+async function approve(id){if(!confirm("Approve and execute this action on Deep Dive’s cloud server?"))return;try{await api("/actions/"+id+"/approve",{method:"POST"});loadPlans()}catch(e){alert(e.message)}}
 async function reject(id){try{await api("/actions/"+id+"/reject",{method:"POST"});loadPlans()}catch(e){alert(e.message)}}
 function showAuth(msg=""){document.querySelector("#appPanel").classList.add("hidden");document.querySelector("#authPanel").classList.remove("hidden");document.querySelector("#authError").textContent=msg}
 window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installPrompt=e;document.querySelector("#installBtn").classList.remove("hidden")});
 async function installApp(){if(!installPrompt)return;installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;document.querySelector("#installBtn").classList.add("hidden")}
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
-(async()=>{if(accessToken){try{await api("/health");showApp();return}catch{sessionStorage.removeItem("deepdive_token");accessToken=""}}showAuth()})();
+(async()=>{if(accessToken){try{await api("/auth/check");showApp();return}catch{sessionStorage.removeItem("deepdive_token");accessToken=""}}showAuth()})();
 setInterval(()=>{if(!document.querySelector("#appPanel").classList.contains("hidden"))loadPlans()},12000);
 </script>
 </body></html>
