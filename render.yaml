@@ -5,6 +5,7 @@ services:
     plan: starter
     buildCommand: pip install .
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
     disk:
       name: deep-dive-data
       mountPath: /var/data
