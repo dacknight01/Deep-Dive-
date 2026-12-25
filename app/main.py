@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from app.store import (
     initialize_database, create_task, list_tasks, add_memory, get_memories,
     delete_memory, create_plan, list_plans, get_plan, get_action,
-    set_action_status, refresh_plan_status, cache_stats,
+    set_action_status, refresh_plan_status, claim_action,
 )
 from app.ollama_client import chat, OllamaError
 from app.workspace import read_workspace_file, WorkspaceError
@@ -23,7 +23,7 @@ app = FastAPI(title="Deep Dive", version="0.5.0",
 
 @app.middleware("http")
 async def protect_network_access(request: Request, call_next):
-    if request.url.path in {"/", "/manifest.webmanifest", "/sw.js", "/icon.svg"}:
+    if request.url.path in {"/", "/manifest.webmanifest", "/sw.js", "/icon.svg", "/health"}:
         return await call_next(request)
     host = request.client.host if request.client else ""
     try:
@@ -73,9 +73,11 @@ def app_icon():
 
 @app.get("/health")
 def health():
-    return {"status":"ok","mode":"cloud-ready" if LLM_PROVIDER != "ollama" else "local-development",
-            "provider":LLM_PROVIDER,"model":LLM_MODEL if LLM_PROVIDER != "ollama" else "ollama",
-            "workspace":str(WORKSPACE),"approval_required":True,"cache":cache_stats()}
+    return {"status":"ok","service":"deep-dive","version":app.version}
+
+@app.get("/auth/check")
+def auth_check():
+    return {"authenticated": True}
 
 @app.post("/tasks")
 def add_task(payload: TaskInput):
@@ -152,7 +154,8 @@ def action_approve(action_id: int):
         raise HTTPException(status_code=404, detail="Action not found.")
     if action["status"] != "pending":
         raise HTTPException(status_code=409, detail=f"Action is already {action['status']}.")
-    set_action_status(action_id, "approved", "User approved execution.")
+    if not claim_action(action_id):
+        raise HTTPException(status_code=409, detail="Action is already being processed or is no longer pending.")
     try:
         result = execute_tool(action["tool"], action["arguments"])
         set_action_status(action_id, "completed", result)
