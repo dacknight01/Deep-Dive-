@@ -14,6 +14,17 @@ The FastAPI backend serves the web app and API together. Render is the simplest 
 
 The included Render configuration requests a small paid web service and a persistent disk. Render's free web services do not provide the persistent disk required for durable SQLite data. Check current Render pricing before deploying.
 
+## Verify before deployment
+
+GitHub Actions runs the automated test suite on every push to `main` and on pull requests. To run the same checks locally, install the development extras and run `pytest -q`:
+
+```bash
+pip install -e ".[dev]"
+pytest -q
+```
+
+Before opening the public service, configure both `LLM_API_KEY` and a unique, high-entropy `AGENT_ACCESS_TOKEN` as Render secrets. Confirm `/health` reports `{"status":"ok"}` and test authenticated chat, memory, planning and approval flows after the first deploy. Back up the persistent disk before upgrades; the current prototype does not yet provide automated backups or multi-user accounts.
+
 ## Environment variables
 
 - LLM_PROVIDER: openai (default), openai-compatible, or ollama for local development.
