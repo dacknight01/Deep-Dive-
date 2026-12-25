@@ -49,6 +49,6 @@ Vercel can host a static frontend, but this repository's FastAPI backend, SQLite
 
 ## Security and tool execution
 
-All API routes require AGENT_ACCESS_TOKEN for remote use. The static app shell is public, but data and actions are protected. Tool actions remain pending until explicitly approved. Approved file operations run only inside the server-side AGENT_WORKSPACE, not on your phone or personal computer. The command tool is deliberately allowlisted. Use a unique strong token and keep the model API key only in the hosting provider's secret environment settings.
+All data and action API routes require AGENT_ACCESS_TOKEN for remote use. The static app shell and minimal `/health` endpoint are public; data and actions are protected. Tool actions remain pending until explicitly approved. Approved file operations run only inside the server-side AGENT_WORKSPACE, not on your phone or personal computer. The command tool is deliberately allowlisted. Use a unique strong token and keep the model API key only in the hosting provider's secret environment settings.
 
 This is a personal-agent prototype, not a hardened multi-user service. Do not expose it to untrusted users or store sensitive credentials in it.
