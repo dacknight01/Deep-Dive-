@@ -24,7 +24,7 @@ def execute_tool(name, arguments):
             raise ToolError("Command must be a list of string arguments; shell syntax is not accepted.")
         allowed = {"python": {"--version", "-V"}, "pytest": {"--version"},
                    "git": {"status", "diff", "log"}}
-        if command[0] not in allowed or len(command) < 2 or command[1] not in allowed[command[0]]:
+        if command[0] not in allowed or len(command) != 2 or command[1] not in allowed[command[0]]:
             raise ToolError("Allowed commands: python --version, pytest --version, git status/diff/log.")
         p = subprocess.run(command, cwd=WORKSPACE, capture_output=True, text=True, timeout=30, shell=False)
         return f"exit_code={p.returncode}\n{(p.stdout + p.stderr)[:12000]}"
