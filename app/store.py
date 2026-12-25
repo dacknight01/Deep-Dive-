@@ -100,9 +100,21 @@ def get_action(action_id):
     if not row: return None
     item = dict(row); item["arguments"] = json.loads(item["arguments"]); return item
 
+def claim_action(action_id):
+    """Atomically claim a pending action so concurrent approval requests cannot run it twice."""
+    with connect() as db:
+        cur = db.execute(
+            "UPDATE actions SET status='approved', approved_at=? WHERE id=? AND status='pending'",
+            (now(), action_id),
+        )
+        return cur.rowcount == 1
+
 def set_action_status(action_id, status, result=None):
     with connect() as db:
-        db.execute("UPDATE actions SET status=?, result=?, approved_at=? WHERE id=?", (status,result,now() if status == "approved" else None,action_id))
+        db.execute(
+            "UPDATE actions SET status=?, result=?, approved_at=CASE WHEN ?='approved' THEN COALESCE(approved_at, ?) ELSE approved_at END WHERE id=?",
+            (status, result, status, now(), action_id),
+        )
 
 def refresh_plan_status(plan_id):
     with connect() as db:
